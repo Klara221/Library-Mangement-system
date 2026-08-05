@@ -1,0 +1,920 @@
+// ============================================================
+// 1. Interfaces/ISearchable.cs
+// ============================================================
+namespace LibraryManagementSystem.Interfaces
+{
+    public interface ISearchable
+    {
+        bool MatchesQuery(string query);
+    }
+}
+
+// ============================================================
+// 2. Models/LibraryItem.cs
+// ============================================================
+namespace LibraryManagementSystem.Models
+{
+    using System;
+
+    public abstract class LibraryItem
+    {
+        private int _id;
+        private string _title = string.Empty;
+        private DateTime _addedDate;
+
+        public int Id
+        {
+            get => _id;
+            set => _id = value;
+        }
+
+        public string Title
+        {
+            get => _title;
+            set => _title = value ?? string.Empty;
+        }
+
+        public DateTime AddedDate
+        {
+            get => _addedDate;
+            set => _addedDate = value;
+        }
+
+        protected LibraryItem(string title)
+        {
+            Title = title;
+            AddedDate = DateTime.Now;
+        }
+
+        public abstract string GetInfo();
+    }
+}
+
+// ============================================================
+// 3. Models/Book.cs
+// ============================================================
+namespace LibraryManagementSystem.Models
+{
+    using LibraryManagementSystem.Interfaces;
+    using System;
+
+    public class Book : LibraryItem, ISearchable
+    {
+        private string _author = string.Empty;
+        private int _year;
+        private string _genre = string.Empty;
+        private bool _isAvailable;
+
+        public string Author
+        {
+            get => _author;
+            set => _author = value ?? string.Empty;
+        }
+
+        public int Year
+        {
+            get => _year;
+            set => _year = value;
+        }
+
+        public string Genre
+        {
+            get => _genre;
+            set => _genre = value ?? string.Empty;
+        }
+
+        public bool IsAvailable
+        {
+            get => _isAvailable;
+            set => _isAvailable = value;
+        }
+
+        public Book(string title, string author, int year, string genre) 
+            : base(title)
+        {
+            Author = author;
+            Year = year;
+            Genre = genre;
+            IsAvailable = true;
+        }
+
+        public override string GetInfo()
+        {
+            return $"ID: {Id} | {Title} | {Author} ({Year}) | {Genre} | {(IsAvailable ? "Available" : "Borrowed")}";
+        }
+
+        public bool MatchesQuery(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query))
+                return false;
+            
+            string q = query.ToLower();
+            return Title.ToLower().Contains(q) || Author.ToLower().Contains(q);
+        }
+    }
+}
+
+// ============================================================
+// 4. Models/Member.cs
+// ============================================================
+namespace LibraryManagementSystem.Models
+{
+    using LibraryManagementSystem.Interfaces;
+    using System;
+
+    public class Member : ISearchable
+    {
+        private int _id;
+        private string _name = string.Empty;
+        private string _email = string.Empty;
+        private DateTime _joinDate;
+        private Book[] _borrowedBooks;
+        private int _borrowedCount;
+
+        public int Id
+        {
+            get => _id;
+            set => _id = value;
+        }
+
+        public string Name
+        {
+            get => _name;
+            set => _name = value ?? string.Empty;
+        }
+
+        public string Email
+        {
+            get => _email;
+            set => _email = value ?? string.Empty;
+        }
+
+        public DateTime JoinDate
+        {
+            get => _joinDate;
+            set => _joinDate = value;
+        }
+
+        public Book[] BorrowedBooks => _borrowedBooks;
+        public int BorrowedCount => _borrowedCount;
+
+        public Member(string name, string email)
+        {
+            Name = name;
+            Email = email;
+            JoinDate = DateTime.Now;
+            _borrowedBooks = new Book[5];
+            _borrowedCount = 0;
+        }
+
+        public virtual int MaxBorrowLimit => 5;
+        public virtual int LoanDays => 14;
+
+        public bool CanBorrowMore()
+        {
+            return _borrowedCount < MaxBorrowLimit;
+        }
+
+        public void AddBorrowedBook(Book book)
+        {
+            if (_borrowedCount < _borrowedBooks.Length)
+            {
+                _borrowedBooks[_borrowedCount] = book;
+                _borrowedCount++;
+            }
+            else
+            {
+                throw new InvalidOperationException("Member has reached maximum borrow limit.");
+            }
+        }
+
+        public void RemoveBorrowedBook(Book book)
+        {
+            for (int i = 0; i < _borrowedCount; i++)
+            {
+                if (_borrowedBooks[i] == book)
+                {
+                    for (int j = i; j < _borrowedCount - 1; j++)
+                    {
+                        _borrowedBooks[j] = _borrowedBooks[j + 1];
+                    }
+                    _borrowedBooks[_borrowedCount - 1] = null;
+                    _borrowedCount--;
+                    return;
+                }
+            }
+        }
+
+        public virtual string GetInfo()
+        {
+            return $"ID: {Id} | {Name} | {Email} | Joined: {JoinDate.ToShortDateString()}";
+        }
+
+        public bool MatchesQuery(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query))
+                return false;
+            
+            string q = query.ToLower();
+            return Name.ToLower().Contains(q) || Email.ToLower().Contains(q);
+        }
+    }
+}
+
+// ============================================================
+// 5. Models/PremiumMember.cs
+// ============================================================
+namespace LibraryManagementSystem.Models
+{
+    public class PremiumMember : Member
+    {
+        private int _maxBorrowLimit = 10;
+        private int _loanDays = 30;
+
+        public override int MaxBorrowLimit => _maxBorrowLimit;
+        public override int LoanDays => _loanDays;
+
+        public PremiumMember(string name, string email) 
+            : base(name, email)
+        {
+        }
+
+        public override string GetInfo()
+        {
+            return $"{base.GetInfo()} | PREMIUM MEMBER (Limit: {MaxBorrowLimit}, Loan: {LoanDays} days)";
+        }
+    }
+}
+
+// ============================================================
+// 6. Models/BorrowRecord.cs
+// ============================================================
+namespace LibraryManagementSystem.Models
+{
+    using System;
+
+    public class BorrowRecord
+    {
+        private int _id;
+        private Book _book;
+        private Member _member;
+        private DateTime _borrowDate;
+        private DateTime? _returnDate;
+
+        public int Id
+        {
+            get => _id;
+            set => _id = value;
+        }
+
+        public Book Book
+        {
+            get => _book;
+            set => _book = value;
+        }
+
+        public Member Member
+        {
+            get => _member;
+            set => _member = value;
+        }
+
+        public DateTime BorrowDate
+        {
+            get => _borrowDate;
+            set => _borrowDate = value;
+        }
+
+        public DateTime? ReturnDate
+        {
+            get => _returnDate;
+            set => _returnDate = value;
+        }
+
+        public BorrowRecord(Book book, Member member)
+        {
+            Book = book;
+            Member = member;
+            BorrowDate = DateTime.Now;
+            ReturnDate = null;
+        }
+
+        public bool IsLate()
+        {
+            if (ReturnDate.HasValue)
+                return false;
+            
+            int loanDays = Member?.LoanDays ?? 14;
+            TimeSpan elapsed = DateTime.Now - BorrowDate;
+            return elapsed.TotalDays > loanDays;
+        }
+
+        public int DaysOverdue()
+        {
+            if (ReturnDate.HasValue)
+                return 0;
+            
+            int loanDays = Member?.LoanDays ?? 14;
+            TimeSpan elapsed = DateTime.Now - BorrowDate;
+            int overdue = (int)Math.Floor(elapsed.TotalDays - loanDays);
+            return overdue > 0 ? overdue : 0;
+        }
+    }
+}
+
+// ============================================================
+// 7. Services/Library.cs
+// ============================================================
+namespace LibraryManagementSystem.Services
+{
+    using LibraryManagementSystem.Models;
+    using System;
+    using System.Collections.Generic;
+
+    public class Library
+    {
+        private Book[] _books;
+        private Member[] _members;
+        private BorrowRecord[] _borrowRecords;
+        private int _bookCount;
+        private int _memberCount;
+        private int _recordCount;
+        private int _nextBookId;
+        private int _nextMemberId;
+        private int _nextRecordId;
+
+        private const int MAX_BOOKS = 100;
+        private const int MAX_MEMBERS = 50;
+        private const int MAX_RECORDS = 200;
+
+        public Library()
+        {
+            _books = new Book[MAX_BOOKS];
+            _members = new Member[MAX_MEMBERS];
+            _borrowRecords = new BorrowRecord[MAX_RECORDS];
+            _bookCount = 0;
+            _memberCount = 0;
+            _recordCount = 0;
+            _nextBookId = 1;
+            _nextMemberId = 1;
+            _nextRecordId = 1;
+        }
+
+        public void AddBook(Book book)
+        {
+            if (book == null)
+                throw new ArgumentNullException(nameof(book));
+            
+            if (_bookCount >= MAX_BOOKS)
+                throw new InvalidOperationException("Library has reached maximum book capacity.");
+
+            book.Id = _nextBookId++;
+            _books[_bookCount] = book;
+            _bookCount++;
+        }
+
+        public void AddMember(Member member)
+        {
+            if (member == null)
+                throw new ArgumentNullException(nameof(member));
+            
+            if (_memberCount >= MAX_MEMBERS)
+                throw new InvalidOperationException("Library has reached maximum member capacity.");
+
+            member.Id = _nextMemberId++;
+            _members[_memberCount] = member;
+            _memberCount++;
+        }
+
+        public void BorrowBook(int bookId, int memberId)
+        {
+            Book book = FindBookById(bookId);
+            if (book == null)
+                throw new ArgumentException($"Book with ID {bookId} not found.");
+
+            Member member = FindMemberById(memberId);
+            if (member == null)
+                throw new ArgumentException($"Member with ID {memberId} not found.");
+
+            if (!book.IsAvailable)
+                throw new InvalidOperationException($"Book '{book.Title}' is currently on loan.");
+
+            if (!member.CanBorrowMore())
+                throw new InvalidOperationException($"Member '{member.Name}' has reached maximum borrow limit.");
+
+            BorrowRecord record = new BorrowRecord(book, member);
+            record.Id = _nextRecordId++;
+            _borrowRecords[_recordCount] = record;
+            _recordCount++;
+
+            book.IsAvailable = false;
+            member.AddBorrowedBook(book);
+        }
+
+        public void ReturnBook(int bookId)
+        {
+            Book book = FindBookById(bookId);
+            if (book == null)
+                throw new ArgumentException($"Book with ID {bookId} not found.");
+
+            BorrowRecord openRecord = null;
+            for (int i = 0; i < _recordCount; i++)
+            {
+                if (_borrowRecords[i].Book.Id == bookId && !_borrowRecords[i].ReturnDate.HasValue)
+                {
+                    openRecord = _borrowRecords[i];
+                    break;
+                }
+            }
+
+            if (openRecord == null)
+                throw new InvalidOperationException($"Book '{book.Title}' is not currently on loan.");
+
+            openRecord.ReturnDate = DateTime.Now;
+            book.IsAvailable = true;
+
+            Member member = openRecord.Member;
+            member.RemoveBorrowedBook(book);
+        }
+
+        public List<object> Search(string query)
+        {
+            List<object> results = new List<object>();
+
+            if (string.IsNullOrWhiteSpace(query))
+                return results;
+
+            for (int i = 0; i < _bookCount; i++)
+            {
+                if (_books[i].MatchesQuery(query))
+                    results.Add(_books[i]);
+            }
+
+            for (int i = 0; i < _memberCount; i++)
+            {
+                if (_members[i].MatchesQuery(query))
+                    results.Add(_members[i]);
+            }
+
+            return results;
+        }
+
+        public List<Book> GetAvailableBooks()
+        {
+            List<Book> available = new List<Book>();
+            for (int i = 0; i < _bookCount; i++)
+            {
+                if (_books[i].IsAvailable)
+                    available.Add(_books[i]);
+            }
+            return available;
+        }
+
+        public List<BorrowRecord> GetMemberHistory(int memberId)
+        {
+            List<BorrowRecord> history = new List<BorrowRecord>();
+            for (int i = 0; i < _recordCount; i++)
+            {
+                if (_borrowRecords[i].Member.Id == memberId)
+                    history.Add(_borrowRecords[i]);
+            }
+            return history;
+        }
+
+        public List<BorrowRecord> GetLateReturns()
+        {
+            List<BorrowRecord> lateRecords = new List<BorrowRecord>();
+            for (int i = 0; i < _recordCount; i++)
+            {
+                if (_borrowRecords[i].IsLate())
+                    lateRecords.Add(_borrowRecords[i]);
+            }
+            return lateRecords;
+        }
+
+        private Book FindBookById(int id)
+        {
+            for (int i = 0; i < _bookCount; i++)
+            {
+                if (_books[i].Id == id)
+                    return _books[i];
+            }
+            return null;
+        }
+
+        private Member FindMemberById(int id)
+        {
+            for (int i = 0; i < _memberCount; i++)
+            {
+                if (_members[i].Id == id)
+                    return _members[i];
+            }
+            return null;
+        }
+
+        public void SeedData()
+        {
+            AddBook(new Book("The Great Gatsby", "F. Scott Fitzgerald", 1925, "Classic"));
+            AddBook(new Book("To Kill a Mockingbird", "Harper Lee", 1960, "Fiction"));
+            AddBook(new Book("1984", "George Orwell", 1949, "Dystopian"));
+            AddBook(new Book("Pride and Prejudice", "Jane Austen", 1813, "Romance"));
+            AddBook(new Book("The Catcher in the Rye", "J.D. Salinger", 1951, "Fiction"));
+            AddBook(new Book("Dune", "Frank Herbert", 1965, "Science Fiction"));
+            AddBook(new Book("The Hobbit", "J.R.R. Tolkien", 1937, "Fantasy"));
+            AddBook(new Book("Fahrenheit 451", "Ray Bradbury", 1953, "Dystopian"));
+
+            AddMember(new Member("Ahmed Hassan", "ahmed@email.com"));
+            AddMember(new Member("Sara Mohamed", "sara@email.com"));
+            AddMember(new PremiumMember("Khaled Ali", "khaled@email.com"));
+            AddMember(new Member("Nour El-Din", "nour@email.com"));
+
+            try
+            {
+                BorrowBook(1, 1);
+                BorrowBook(2, 2);
+                BorrowBook(3, 3);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        public Book[] GetAllBooks()
+        {
+            Book[] result = new Book[_bookCount];
+            Array.Copy(_books, result, _bookCount);
+            return result;
+        }
+
+        public Member[] GetAllMembers()
+        {
+            Member[] result = new Member[_memberCount];
+            Array.Copy(_members, result, _memberCount);
+            return result;
+        }
+
+        public BorrowRecord[] GetAllBorrowRecords()
+        {
+            BorrowRecord[] result = new BorrowRecord[_recordCount];
+            Array.Copy(_borrowRecords, result, _recordCount);
+            return result;
+        }
+    }
+}
+
+// ============================================================
+// 8. Program.cs
+// ============================================================
+namespace LibraryManagementSystem
+{
+    using LibraryManagementSystem.Models;
+    using LibraryManagementSystem.Services;
+    using System;
+
+    class Program
+    {
+        private static Library _library = new Library();
+
+        static void Main(string[] args)
+        {
+            Console.Title = "Library Management System";
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine("============================================");
+            Console.WriteLine("    LIBRARY MANAGEMENT SYSTEM");
+            Console.WriteLine("============================================");
+            Console.ResetColor();
+
+            _library.SeedData();
+            Console.WriteLine("Data seeded successfully!\n");
+
+            bool running = true;
+            while (running)
+            {
+                DisplayMenu();
+                string input = Console.ReadLine()?.Trim() ?? "";
+
+                try
+                {
+                    switch (input)
+                    {
+                        case "1":
+                            AddBook();
+                            break;
+                        case "2":
+                            RegisterMember();
+                            break;
+                        case "3":
+                            BorrowBook();
+                            break;
+                        case "4":
+                            ReturnBook();
+                            break;
+                        case "5":
+                            SearchCatalog();
+                            break;
+                        case "6":
+                            ViewAvailableBooks();
+                            break;
+                        case "7":
+                            ViewMemberHistory();
+                            break;
+                        case "8":
+                            ViewLateReturns();
+                            break;
+                        case "9":
+                            ViewAllBooks();
+                            break;
+                        case "10":
+                            ViewAllMembers();
+                            break;
+                        case "0":
+                            running = false;
+                            Console.WriteLine("\nThank you for using the Library Management System. Goodbye!");
+                            break;
+                        default:
+                            Console.WriteLine("Invalid option. Please try again.");
+                            break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine($"Error: {ex.Message}");
+                    Console.ResetColor();
+                }
+
+                if (running)
+                {
+                    Console.WriteLine("\nPress any key to continue...");
+                    Console.ReadKey();
+                    Console.Clear();
+                }
+            }
+        }
+
+        static void DisplayMenu()
+        {
+            Console.WriteLine("============================================");
+            Console.WriteLine("  MAIN MENU");
+            Console.WriteLine("============================================");
+            Console.WriteLine("  1. Add a Book");
+            Console.WriteLine("  2. Register a Member");
+            Console.WriteLine("  3. Borrow a Book");
+            Console.WriteLine("  4. Return a Book");
+            Console.WriteLine("  5. Search Catalog");
+            Console.WriteLine("  6. View Available Books");
+            Console.WriteLine("  7. View Member Borrowing History");
+            Console.WriteLine("  8. View Late Returns Report");
+            Console.WriteLine("  9. View All Books (Admin)");
+            Console.WriteLine(" 10. View All Members (Admin)");
+            Console.WriteLine("  0. Exit");
+            Console.WriteLine("============================================");
+            Console.Write("Enter your choice: ");
+        }
+
+        static void AddBook()
+        {
+            Console.Write("Enter title: ");
+            string title = GetNonEmptyInput("Title is required.");
+
+            Console.Write("Enter author: ");
+            string author = GetNonEmptyInput("Author is required.");
+
+            Console.Write("Enter publication year: ");
+            if (!int.TryParse(Console.ReadLine(), out int year) || year < 0 || year > DateTime.Now.Year + 1)
+                throw new ArgumentException("Invalid year. Please enter a valid year.");
+
+            Console.Write("Enter genre: ");
+            string genre = GetNonEmptyInput("Genre is required.");
+
+            Book book = new Book(title, author, year, genre);
+            _library.AddBook(book);
+
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine($"Book added successfully! ID: {book.Id}");
+            Console.ResetColor();
+        }
+
+        static void RegisterMember()
+        {
+            Console.Write("Enter name: ");
+            string name = GetNonEmptyInput("Name is required.");
+
+            Console.Write("Enter email: ");
+            string email = GetNonEmptyInput("Email is required.");
+
+            Console.Write("Premium member? (y/n): ");
+            string isPremium = Console.ReadLine()?.Trim().ToLower() ?? "n";
+
+            Member member;
+            if (isPremium == "y" || isPremium == "yes")
+            {
+                member = new PremiumMember(name, email);
+            }
+            else
+            {
+                member = new Member(name, email);
+            }
+
+            _library.AddMember(member);
+
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine($"Member registered successfully! ID: {member.Id} ({(member is PremiumMember ? "Premium" : "Standard")})");
+            Console.ResetColor();
+        }
+
+        static void BorrowBook()
+        {
+            Console.Write("Enter Book ID: ");
+            if (!int.TryParse(Console.ReadLine(), out int bookId))
+                throw new ArgumentException("Invalid Book ID.");
+
+            Console.Write("Enter Member ID: ");
+            if (!int.TryParse(Console.ReadLine(), out int memberId))
+                throw new ArgumentException("Invalid Member ID.");
+
+            _library.BorrowBook(bookId, memberId);
+
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("Book borrowed successfully!");
+            Console.ResetColor();
+        }
+
+        static void ReturnBook()
+        {
+            Console.Write("Enter Book ID: ");
+            if (!int.TryParse(Console.ReadLine(), out int bookId))
+                throw new ArgumentException("Invalid Book ID.");
+
+            _library.ReturnBook(bookId);
+
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("Book returned successfully!");
+            Console.ResetColor();
+        }
+
+        static void SearchCatalog()
+        {
+            Console.Write("Enter search query: ");
+            string query = Console.ReadLine()?.Trim() ?? "";
+
+            if (string.IsNullOrWhiteSpace(query))
+                throw new ArgumentException("Search query cannot be empty.");
+
+            var results = _library.Search(query);
+
+            Console.WriteLine($"\nSearch results for '{query}':");
+            Console.WriteLine("============================================");
+
+            if (results.Count == 0)
+            {
+                Console.WriteLine("No results found.");
+                return;
+            }
+
+            foreach (var item in results)
+            {
+                if (item is Book book)
+                {
+                    Console.ForegroundColor = ConsoleColor.Yellow;
+                    Console.Write("[BOOK] ");
+                    Console.ResetColor();
+                    Console.WriteLine(book.GetInfo());
+                }
+                else if (item is Member member)
+                {
+                    Console.ForegroundColor = ConsoleColor.Cyan;
+                    Console.Write("[MEMBER] ");
+                    Console.ResetColor();
+                    Console.WriteLine(member.GetInfo());
+                }
+            }
+        }
+
+        static void ViewAvailableBooks()
+        {
+            var available = _library.GetAvailableBooks();
+
+            Console.WriteLine("\nAvailable Books:");
+            Console.WriteLine("============================================");
+
+            if (available.Count == 0)
+            {
+                Console.WriteLine("No books available at the moment.");
+                return;
+            }
+
+            foreach (var book in available)
+            {
+                Console.WriteLine(book.GetInfo());
+            }
+        }
+
+        static void ViewMemberHistory()
+        {
+            Console.Write("Enter Member ID: ");
+            if (!int.TryParse(Console.ReadLine(), out int memberId))
+                throw new ArgumentException("Invalid Member ID.");
+
+            var history = _library.GetMemberHistory(memberId);
+
+            Console.WriteLine($"\nBorrowing History for Member #{memberId}:");
+            Console.WriteLine("============================================");
+
+            if (history.Count == 0)
+            {
+                Console.WriteLine("No borrowing history found for this member.");
+                return;
+            }
+
+            foreach (var record in history)
+            {
+                string status = record.ReturnDate.HasValue 
+                    ? $"Returned on {record.ReturnDate.Value.ToShortDateString()}" 
+                    : "Still on loan";
+                
+                if (record.IsLate() && !record.ReturnDate.HasValue)
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.Write("[LATE] ");
+                    Console.ResetColor();
+                }
+
+                Console.WriteLine($"Book: {record.Book.Title} | Borrowed: {record.BorrowDate.ToShortDateString()} | {status}");
+            }
+        }
+
+        static void ViewLateReturns()
+        {
+            var lateRecords = _library.GetLateReturns();
+
+            Console.WriteLine("\nLate Returns Report:");
+            Console.WriteLine("============================================");
+
+            if (lateRecords.Count == 0)
+            {
+                Console.WriteLine("No late returns found. All loans are on time!");
+                return;
+            }
+
+            Console.WriteLine($"Found {lateRecords.Count} late return(s):\n");
+
+            foreach (var record in lateRecords)
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"Member: {record.Member.Name} (ID: {record.Member.Id})");
+                Console.WriteLine($"Book: {record.Book.Title} (ID: {record.Book.Id})");
+                Console.WriteLine($"Borrowed: {record.BorrowDate.ToShortDateString()}");
+                Console.WriteLine($"Days Overdue: {record.DaysOverdue()} days");
+                Console.WriteLine("--------------------------------------------");
+                Console.ResetColor();
+            }
+        }
+
+        static void ViewAllBooks()
+        {
+            var books = _library.GetAllBooks();
+
+            Console.WriteLine("\nAll Books in Library:");
+            Console.WriteLine("============================================");
+
+            if (books.Length == 0)
+            {
+                Console.WriteLine("No books in the library.");
+                return;
+            }
+
+            foreach (var book in books)
+            {
+                Console.WriteLine(book.GetInfo());
+            }
+        }
+
+        static void ViewAllMembers()
+        {
+            var members = _library.GetAllMembers();
+
+            Console.WriteLine("\nAll Registered Members:");
+            Console.WriteLine("============================================");
+
+            if (members.Length == 0)
+            {
+                Console.WriteLine("No members registered.");
+                return;
+            }
+
+            foreach (var member in members)
+            {
+                Console.WriteLine(member.GetInfo());
+            }
+        }
+
+        static string GetNonEmptyInput(string errorMessage)
+        {
+            string input = Console.ReadLine()?.Trim() ?? "";
+            if (string.IsNullOrWhiteSpace(input))
+                throw new ArgumentException(errorMessage);
+            return input;
+        }
+    }
+}
